@@ -54,6 +54,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .msg{padding:8px 12px;border-radius:6px;background:var(--accent-soft);font-size:12.8px}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:6px}
 .sample{font-size:11.5px;color:var(--warn);border:1px solid var(--warn);border-radius:4px;padding:1px 6px}
 @media (max-width:1000px){.app{grid-template-columns:1fr}nav{position:static;height:auto;flex-direction:row;flex-wrap:wrap}nav .brand,nav .note{display:none}.kpis{grid-template-columns:repeat(3,1fr)}.grid2,.grid3,.ctrl,.pipe{grid-template-columns:1fr}}
+table.ctt{table-layout:fixed;width:100%;min-width:520px}table.ctt th,table.ctt td{vertical-align:top;font-size:12px;line-height:1.35;text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);position:static}table.ctt th:first-child,table.ctt td:first-child{width:52px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -172,7 +173,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     }
     for (i = 0; i < n; i++) {
       if (Object.keys(preps[i]).length > R.max_preps) v.preps++;
-      if (act[i] && nl[i] === 0) v.no_lecture++;
+      if (act[i] && nl[i] === 0 && !(opts && opts.skipMinLecture)) v.no_lecture++;
       if (rc[i] > R.max_roles) v.role_count++;
       if (hc[i] > 1) v.heavy_roles++;
       su += plan.ug[i]; sp += plan.pg[i]; sm += plan.mt[i];
@@ -352,12 +353,19 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 (function (root) {
   "use strict";
   var D = null, getRules = null, rerender = null;
-  var X = { rows: null, msg: "", src: "", adv: { teach: 18, admin: 9 } };
-  var COLS = ["faculty_id", "name", "rank", "lecture_hours", "tutorial_hours", "practical_hours", "phd_scholars", "pg_dissertations", "ug_project_groups", "service_hours", "outreach_hours", "mentoring_batches"];
+  var X = { rows: null, msg: "", src: "", college: "", adv: { teach: 18, admin: 9 } };
+  var COLS = ["faculty_id", "name", "rank", "gender", "phd", "primary_area", "secondary_area", "hod", "lecture_hours", "tutorial_hours", "practical_hours", "phd_scholars", "pg_dissertations", "ug_project_groups", "service_hours", "outreach_hours", "mentoring_batches", "preferred_courses", "unavailable_day"];
+  var TEXT = { faculty_id: 1, name: 1, rank: 1, gender: 1, phd: 1, primary_area: 1, secondary_area: 1, hod: 1, preferred_courses: 1, unavailable_day: 1 };
   var EXAMPLE = [COLS.join(","),
-    "T01,Example Professor,Professor,6,0,0,3,1,1,6,0,0", "T02,Example Associate 1,Associate Professor,6,1,2,2,1,2,2,1,1", "T03,Example Associate 2,Associate Professor,6,0,4,0,1,2,1,0,1",
-    "T04,Example Assistant 1,Assistant Professor,6,1,6,0,0,2,1,0,1", "T05,Example Assistant 2,Assistant Professor,9,2,8,0,0,2,3,1,1", "T06,Example Assistant 3,Assistant Professor,3,0,6,0,0,1,0,0,1",
-    "T07,Example Assistant 4,Assistant Professor,6,1,8,0,0,2,1,1,1", "T08,Example Assistant 5,Assistant Professor,3,1,4,0,0,0,1,0,0"].join("\n");
+    "T01,Example Professor 1,Professor,M,yes,AI,Data,yes,3,0,0,4,2,1,0,0,0,C701|C902,", "T02,Example Professor 2,Professor,F,yes,Networks,Security,no,6,0,0,3,2,1,3,0,0,C503|C703,",
+    "T03,Example Associate 1,Associate Professor,M,yes,Data,AI,no,3,1,2,2,2,2,3,1,0,C501|C305,", "T04,Example Associate 2,Associate Professor,F,yes,Systems,Networks,no,6,0,4,2,1,2,2,0,0,C502|C303,",
+    "T05,Example Associate 3,Associate Professor,M,yes,Software,Data,no,6,1,2,0,2,2,4,2,0,C505|C304,", "T06,Example Assistant 1,Assistant Professor,F,yes,AI,Software,no,6,0,4,0,1,2,1.5,0,1,C701|C302,",
+    "T07,Example Assistant 2,Assistant Professor,M,no,Networks,Systems,no,6,1,6,0,0,2,1,0,1,C503|C502,", "T08,Example Assistant 3,Assistant Professor,F,no,Software,Data,no,6,1,8,0,0,3,3,1,2,C302|C304,",
+    "T09,Example Assistant 4,Assistant Professor,M,no,Systems,Theory,no,3,0,6,0,0,1,0,0,1,C303|C502,", "T10,Example Assistant 5,Assistant Professor,F,no,Theory,AI,no,3,1,6,0,0,2,2,1,1,C301|C504,",
+    "T11,Example Assistant 6,Assistant Professor,M,no,Data,Software,no,6,0,8,0,0,2,1,0,1,C305|C501,", "T12,Example Assistant 7,Assistant Professor,F,no,Security,Networks,no,3,1,4,0,0,0,1,0,0,C702|C703,",
+    "T13,Example Assistant 8,Assistant Professor,M,no,Theory,Systems,no,3,1,6,0,0,2,1.5,0,1,C504|C704,Fri", "T14,Example Assistant 9,Assistant Professor,F,yes,Security,Theory,no,6,0,4,0,1,1,1,0,1,C702|C901,",
+    "T15,Example Assistant 10,Assistant Professor,M,no,AI,Data,no,3,0,8,0,0,2,0,1.5,1,C701|C305,", "T16,Example Assistant 11,Assistant Professor,F,no,Software,Systems,no,3,1,6,0,0,1,1,0,1,C304|C505,",
+    "T17,Example Assistant 12,Assistant Professor,M,no,Networks,Software,no,3,0,8,0,0,1,0,0,1,C703|C302,", "T18,Example Assistant 13,Assistant Professor,F,no,Data,Theory,no,3,1,6,0,0,1,0,0,1,C501|C301,"].join("\n");
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function f1(v) { return (+v).toFixed(1); } function f3(v) { return (+v).toFixed(3); } function f4(v) { return (+v).toFixed(4); }
   function pct(v) { return (100 * v).toFixed(1) + "%"; }
@@ -387,7 +395,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     var rows = [], bad = 0;
     lines.slice(1).forEach(function (l) {
       var v = splitLine(l), r = {};
-      COLS.forEach(function (c) { var raw = pos[c] >= 0 ? v[pos[c]] : ""; if (c === "faculty_id" || c === "name" || c === "rank") r[c] = raw || ""; else { var n = parseFloat(raw); if (raw !== "" && raw !== undefined && isNaN(n)) bad++; r[c] = isNaN(n) || n < 0 ? 0 : n; } });
+      COLS.forEach(function (c) { var raw = pos[c] >= 0 ? v[pos[c]] : ""; if (TEXT[c]) r[c] = raw || ""; else { var n = parseFloat(raw); if (raw !== "" && raw !== undefined && isNaN(n)) bad++; r[c] = isNaN(n) || n < 0 ? 0 : n; } });
       if (!r.faculty_id) return; r.rankGiven = r.rank; r.rank = normRank(r.rank); rows.push(r);
     });
     if (!rows.length) throw new Error("No faculty rows were read.");
@@ -397,7 +405,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     var out = rows.map(function (r) {
       var teach = r.lecture_hours + r.tutorial_hours + r.practical_hours;
       var sup = R.w_phd * r.phd_scholars + R.w_pgdiss * r.pg_dissertations + R.w_ugproj * r.ug_project_groups;
-      var serv = r.service_hours, outr = r.outreach_hours + R.w_mentor * r.mentoring_batches, cap = R.cap[r.rank] || 16;
+      var isHod = /^(y|yes|true|1)/i.test(String(r.hod || "").trim()), serv = r.service_hours + (isHod ? R.w_hod : 0), outr = r.outreach_hours + R.w_mentor * r.mentoring_batches, cap = R.cap[r.rank] || 16;
       var total = teach + sup + serv + outr;
       return { id: r.faculty_id, name: r.name, rank: r.rank, teach: teach, sup: sup, serv: serv, outr: outr, total: total, cap: cap, rho: total / cap, admin: r.service_hours + r.outreach_hours };
     });
@@ -423,12 +431,13 @@ input[type=range]{width:100%;accent-color:var(--accent)}
   function vCollege() {
     var R = getRules(), h = "";
     h += '<div class="card"><h3>Workload ledger for your own college</h3><p class="sub">Supply one line for each faculty member with the weekly duties of the term. The system converts every duty into workload hours with the weights of the <i>Data and rules</i> screen, divides by the weekly norm of the rank and reports the relative load and the fairness indices. The table is read in this browser only; nothing is sent to any server.</p>' +
+      '<div class="bar" style="margin-bottom:8px"><label class="f">College and department <input type="text" id="x_college" value="' + esc(X.college || "") + '" placeholder="for example: Department of Computer Science and Engineering" style="width:420px"></label></div>' +
       '<div class="bar"><button data-x="template">Download the template (CSV)</button><button data-x="example">Load the example rows</button><label class="f">Open a CSV file <input type="file" id="x_file" accept=".csv,.txt,.tsv"></label>' + (X.rows ? '<button data-x="clear">Clear</button>' : "") + "</div>" +
-      '<p class="sub" style="margin-top:10px">Columns: ' + COLS.map(function (c) { return "<code>" + c + "</code>"; }).join(", ") + ". Rank is Professor, Associate Professor or Assistant Professor. Hours are per week; scholars, dissertations, project groups and mentoring batches are counts.</p>" +
+      '<p class="sub" style="margin-top:10px">Columns: ' + COLS.map(function (c) { return "<code>" + c + "</code>"; }).join(", ") + ". Rank is Professor, Associate Professor or Assistant Professor. Hours are per week; scholars, dissertations, project groups and mentoring batches are counts. A head of department (<code>hod</code> yes) is credited " + R.w_hod + " hours automatically. Gender, PhD, areas, preferred courses (codes separated by |) and unavailable day are optional here and are used by the <i>College planner</i>.</p>" +
       '<textarea id="x_paste" placeholder="Or paste the table here, with the header line, and press Read the pasted table" style="width:100%;height:90px;font-family:var(--font-m,monospace);font-size:12px"></textarea><div class="bar" style="margin-top:6px"><button data-x="paste">Read the pasted table</button>' + (X.msg ? '<span class="sub">' + esc(X.msg) + "</span>" : "") + "</div></div>";
     if (!X.rows) return h;
     var g = ledger(X.rows, R), mx = Math.max(1.3, g.fair.max * 1.05);
-    h += '<div class="card"><h3>Result for ' + g.rows.length + " faculty members" + (X.src ? " (" + esc(X.src) + ")" : "") + '</h3><p class="sub">Total load ' + f1(g.total) + " hours a week against a total norm of " + f1(g.norm) + " hours. Proportional target of relative load " + f3(g.target) + ". Permitted band " + R.rho_min + " to " + R.rho_max + ".</p>" +
+    h += '<div class="card"><h3>' + (X.college ? esc(X.college) + ": result" : "Result") + " for " + g.rows.length + " faculty members" + (X.src ? " (" + esc(X.src) + ")" : "") + '</h3><p class="sub">Total load ' + f1(g.total) + " hours a week against a total norm of " + f1(g.norm) + " hours. Proportional target of relative load " + f3(g.target) + ". Permitted band " + R.rho_min + " to " + R.rho_max + ".</p>" +
       '<div class="kpis" style="grid-template-columns:repeat(6,minmax(108px,1fr));margin-bottom:12px">' +
       [["Jain fairness index", f4(g.fair.jain)], ["Gini coefficient", f4(g.fair.gini)], ["Range of relative load", f3(g.fair.range)], ["Lowest and highest load", f3(g.fair.min) + " / " + f3(g.fair.max)], ["Above " + R.rho_max, g.over], ["Below " + R.rho_min, g.under]].map(function (k) { return '<div class="kpi"><span>' + k[0] + "</span><b>" + k[1] + "</b></div>"; }).join("") + "</div>" +
       '<div class="scroll"><table><thead><tr><th>Faculty</th><th>Rank</th><th class="n">Teaching h</th><th class="n">Supervision h</th><th class="n">Service h</th><th class="n">Outreach h</th><th class="n">Total h</th><th class="n">Norm</th><th class="n">Relative load</th><th style="min-width:160px">Against the band</th><th>Band</th></tr></thead><tbody>' +
@@ -491,6 +500,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     });
     v.addEventListener("change", function (ev) {
       var t = ev.target;
+      if (t.id === "x_college") { X.college = t.value.trim(); return; }
       if (t.id === "x_file" && t.files && t.files[0]) { var f = t.files[0], rd = new FileReader(); rd.onload = function () { load(String(rd.result), f.name); }; rd.readAsText(f); }
     });
     v.addEventListener("input", function (ev) {
@@ -499,7 +509,261 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       document.getElementById("x_result").innerHTML = advResult();
     });
   }
-  root.FWDSX = { init: init, vCollege: vCollege, vAdvisor: vAdvisor, parse: parse, ledger: ledger, predict: predict };
+  root.FWDSX = { init: init, vCollege: vCollege, vAdvisor: vAdvisor, parse: parse, ledger: ledger, predict: predict, state: X, splitLine: splitLine };
+})(typeof self !== "undefined" ? self : this);
+
+</script>
+<script>
+/* Faculty Workload Distribution System: planning for the user's own college.
+   "College planner": builds the class timetable from a course table and allocates the faculty of the
+   "My college data" screen with the live optimiser (same objective and rules as the other screens).
+   "Resume reader": reads faculty resumes in the browser and fills the faculty table. */
+(function (root) {
+  "use strict";
+  var D = null, rerender = null, X = null;
+  var C = { courses: null, src: "", msg: "", inst: null, plan: null, ev: null, cls: 0, fac: 0, notes: [], ms: 0, res: [], rmsg: "" };
+  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"], SLOTS = ["9:15", "10:15", "11:15", "12:15", "14:00", "15:00", "16:00"];
+  var CCOLS = ["course_code", "title", "semester", "area", "lecture_hours", "tutorial_hours", "practical_hours", "divisions", "batches_per_division", "students_per_division", "postgraduate"];
+  var CEX = [CCOLS.join(","),
+    "C301,Discrete Mathematics,III,Theory,3,1,0,2,3,66,no", "C302,Data Structures,III,Software,3,0,2,2,3,66,no", "C303,Digital Systems,III,Systems,3,0,2,2,3,66,no",
+    "C304,Object Oriented Programming,III,Software,3,0,2,2,3,66,no", "C305,Statistics for Computing,III,Data,3,1,0,2,3,66,no",
+    "C501,Database Systems,V,Data,3,0,2,2,3,62,no", "C502,Operating Systems,V,Systems,3,0,2,2,3,62,no", "C503,Computer Networks,V,Networks,3,0,2,2,3,62,no",
+    "C504,Theory of Computation,V,Theory,3,1,0,2,3,62,no", "C505,Software Engineering,V,Software,3,1,0,2,3,62,no",
+    "C701,Machine Learning,VII,AI,3,0,2,1,2,58,no", "C702,Information Security,VII,Security,3,0,2,1,2,58,no", "C703,Cloud Computing,VII,Networks,3,0,2,1,2,58,no", "C704,Compiler Design,VII,Theory,3,1,0,1,2,58,no",
+    "C901,Advanced Algorithms,PG I,Theory,3,0,2,1,1,18,yes", "C902,Deep Learning,PG I,AI,3,0,2,1,1,18,yes"].join("\n");
+  var AREAS = { "AI": ["machine learning", "deep learning", "artificial intelligence", "neural network", "computer vision", "natural language", "nlp", "reinforcement learning", "image processing"],
+    "Data": ["data science", "data mining", "database", "big data", "analytics", "data analytics", "statistics", "sql", "data warehouse"],
+    "Networks": ["computer network", "networking", "wireless", "iot", "internet of things", "sensor network", "cloud computing", "distributed system", "5g"],
+    "Security": ["security", "cryptography", "blockchain", "cyber", "forensic", "intrusion"],
+    "Systems": ["operating system", "computer architecture", "embedded", "microprocessor", "digital system", "vlsi", "compiler", "parallel computing"],
+    "Software": ["software engineering", "web development", "java", "object oriented", "programming", "mobile application", "software testing", "agile", "full stack"],
+    "Theory": ["algorithm", "discrete mathematics", "theory of computation", "automata", "graph theory", "optimization", "optimisation", "mathematics"],
+    "Electronics": ["signal processing", "communication system", "antenna", "power electronics", "control system", "electrical machine", "power system"],
+    "Mechanical": ["thermal", "heat transfer", "machine design", "manufacturing", "cad", "fluid mechanics", "automobile", "tribology", "refrigeration"],
+    "Civil": ["structural", "geotechnical", "transportation engineering", "environmental engineering", "construction management", "hydrology", "concrete"],
+    "Management": ["marketing", "finance", "human resource", "operations management", "entrepreneurship", "supply chain"] };
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function f1(v) { return (+v).toFixed(1); } function f3(v) { return (+v).toFixed(3); } function f4(v) { return (+v).toFixed(4); } function pct(v) { return (100 * v).toFixed(1) + "%"; }
+  function yes(v) { return /^(y|yes|true|1|phd|ph\.d)/i.test(String(v || "").trim()); }
+  function key(s) { return String(s || "").trim().toLowerCase(); }
+
+  /* ---------- course table ---------- */
+  function parseCourses(text) {
+    var lines = text.replace(/\r/g, "").split("\n").filter(function (l) { return l.trim() !== ""; });
+    if (lines.length < 2) throw new Error("The course table needs a header line and at least one course.");
+    var sp = root.FWDSX.splitLine, head = sp(lines[0]).map(function (h) { return h.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""); }), pos = {};
+    CCOLS.forEach(function (c) { pos[c] = head.indexOf(c); });
+    var need = ["course_code", "semester", "area", "lecture_hours"].filter(function (c) { return pos[c] < 0; });
+    if (need.length) throw new Error("Column not found in the course table: " + need.join(", ") + ".");
+    var rows = [];
+    lines.slice(1).forEach(function (l) {
+      var v = sp(l), g = function (c) { return pos[c] >= 0 ? (v[pos[c]] || "") : ""; }, num = function (c, d) { var n = parseFloat(g(c)); return isNaN(n) || n < 0 ? d : n; };
+      if (!g("course_code")) return;
+      rows.push({ code: g("course_code"), title: g("title"), sem: g("semester") || "-", area: g("area"), L: Math.round(num("lecture_hours", 0)), T: Math.round(num("tutorial_hours", 0)), P: Math.round(num("practical_hours", 0)),
+        div: Math.max(1, Math.round(num("divisions", 1))), bat: Math.max(1, Math.round(num("batches_per_division", 1))), students: num("students_per_division", 60), pg: yes(g("postgraduate")) });
+    });
+    if (!rows.length) throw new Error("No course rows were read.");
+    return rows;
+  }
+
+  /* ---------- class timetable: 5 days by 7 slots for every division ---------- */
+  function buildSections(courses, R, notes) {
+    var classes = [], byKey = {}, sections = [];
+    courses.forEach(function (c) { for (var d = 0; d < c.div; d++) { var k = c.sem + "|" + d; if (!byKey[k]) { byKey[k] = { sem: c.sem, d: d, name: c.sem + (c.div > 1 || d > 0 ? " " + String.fromCharCode(65 + d) : ""), courses: [] }; classes.push(byKey[k]); } byKey[k].courses.push(c); } });
+    classes.forEach(function (cl, ci) {
+      var grid = []; for (var d = 0; d < 5; d++) grid.push([0, 0, 0, 0, 0, 0, 0]);
+      var labs = cl.courses.filter(function (c) { return c.P > 0; }), B = 0, len = 0;
+      labs.forEach(function (c) { B = Math.max(B, c.bat); len = Math.max(len, c.P); });
+      var nb = labs.length ? Math.max(labs.length, B) : 0, starts = len <= 2 ? [4, 0, 2, 5, 1] : len === 3 ? [4, 0, 1] : [0];
+      for (var r = 0; r < nb; r++) {
+        var placed = null;
+        for (var a = 0; a < starts.length && !placed; a++) for (var dd = 0; dd < 5 && !placed; dd++) {
+          var day = (dd + ci + r) % 5, s0 = starts[a], ok = s0 + len <= 7 && !(s0 < 4 && s0 + len > 4);
+          for (var q = 0; ok && q < len; q++) if (grid[day][s0 + q]) ok = false;
+          if (ok && grid[day].slice(4).some(function (x) { return x === 2; }) && s0 >= 4) ok = false;
+          if (ok) placed = [day, s0];
+        }
+        if (!placed) throw new Error("The timetable of class " + cl.name + " has no room for a laboratory block. Reduce the hours or the number of laboratory courses.");
+        var slots = []; for (var q2 = 0; q2 < len; q2++) { grid[placed[0]][placed[1] + q2] = 2; slots.push([placed[0], placed[1] + q2]); }
+        for (var b = 0; b < B; b++) { var lc = labs[(b + r) % nb]; if (!lc || b >= lc.bat) continue;
+          sections.push({ sid: "S" + (sections.length + 1), course: lc.code, title: lc.title, area: lc.area, kind: "P", cls: ci, clsName: cl.name, div: cl.name, batch: "B" + (b + 1), hours: lc.P, wl: lc.P * R.w_practical, slots: slots.slice(0, lc.P), link: -1, pg: lc.pg, students: Math.round(lc.students / lc.bat) }); }
+      }
+      function free(day) { for (var o = 0; o < 7; o++) { var s = (o + ci) % 7; if (!grid[day][s]) return s; } return -1; }
+      function take(n, off, what) {
+        var out = [], tries = 0, day = off % 5, used = {};
+        while (out.length < n && tries < 40) { tries++; var s = free(day); if (s >= 0 && (!used[day] || tries > 10)) { grid[day][s] = 1; out.push([day, s]); used[day] = 1; } day = (day + 1) % 5; }
+        if (out.length < n) throw new Error("The timetable of class " + cl.name + " is full: no free slot for " + what + ".");
+        return out;
+      }
+      cl.courses.forEach(function (c, k) {
+        var li = -1;
+        if (c.L > 0) { li = sections.length; sections.push({ sid: "S" + (li + 1), course: c.code, title: c.title, area: c.area, kind: "L", cls: ci, clsName: cl.name, div: cl.name, batch: "", hours: c.L, wl: c.L * R.w_lecture * (c.students > R.size_threshold ? R.size_factor : 1), slots: take(c.L, ci + 2 * k, c.code), link: -1, pg: c.pg, students: c.students }); }
+        if (c.T > 0) sections.push({ sid: "S" + (sections.length + 1), course: c.code, title: c.title, area: c.area, kind: "T", cls: ci, clsName: cl.name, div: cl.name, batch: "", hours: c.T, wl: c.T * R.w_tutorial, slots: take(c.T, ci + 2 * k + 3, c.code + " tutorial"), link: li, pg: c.pg, students: c.students });
+      });
+    });
+    return { sections: sections, classes: classes };
+  }
+
+  /* ---------- planning instance in the form used by the engine ---------- */
+  function buildInstance(rows, courses) {
+    var R = JSON.parse(JSON.stringify(D.base.rules)), notes = [], n = rows.length;
+    var tt = buildSections(courses, R, notes), S = tt.sections, J = S.length, ord = [1.0, 0.85, 0.70, 0.55, 0.40];
+    var fac = rows.map(function (r) { var g = String(r.gender || "").trim().toUpperCase().charAt(0);
+      return { fid: r.faculty_id, name: r.name, rank: r.rank, gender: g === "F" ? "F" : "M", genderGiven: g === "F" || g === "M", phd: yes(r.phd), cap: R.cap[r.rank] || 16, scholars: r.phd_scholars || 0, hod: yes(r.hod),
+        prim: key(r.primary_area), sec: key(r.secondary_area), pref: String(r.preferred_courses || "").split(/[|\/ ]+/).map(key).filter(Boolean), off: DAYS.map(key).indexOf(key(r.unavailable_day).slice(0, 3)) }; });
+    var E = [], A = [], P = [], CP = [], i, j, areaHas = {};
+    S.forEach(function (s) { var a = key(s.area); if (areaHas[a] === undefined) areaHas[a] = fac.some(function (f) { return (f.prim === a || f.sec === a) && (!s.pg || f.phd); }); });
+    Object.keys(areaHas).forEach(function (a) { if (!areaHas[a]) notes.push("No faculty member lists the area \u201c" + a + "\u201d (with a PhD where the course is postgraduate); its courses were opened to all eligible faculty."); });
+    for (i = 0; i < n; i++) { E.push([]); A.push([]); P.push([]); CP.push([]);
+      for (j = 0; j < J; j++) { var s = S[j], a = key(s.area), f = fac[i], e = f.prim === a ? 1.0 : f.sec === a ? 0.85 : (s.kind === "P" && !s.pg ? 0.5 : areaHas[a] ? 0.2 : 0.4);
+        var okA = e >= 0.5 || !areaHas[a]; if (s.pg && !f.phd) okA = false;
+        if (okA && f.off >= 0 && s.slots.some(function (q) { return q[0] === f.off; })) okA = false;
+        var pr = f.pref.indexOf(key(s.course)), cp = pr >= 0 && pr < 5 ? ord[pr] : 0.15;
+        E[i].push(e); A[i].push(okA ? 1 : 0); P[i].push(cp); CP[i].push(cp); } }
+    for (j = 0; j < J; j++) if (!A.some(function (row) { return row[j]; })) { notes.push("Nobody was available for " + S[j].course + " (" + S[j].clsName + "); the availability rule was lifted for it."); for (i = 0; i < n; i++) if (!S[j].pg || fac[i].phd) A[i][j] = 1; }
+    var roles = [], RE = fac.map(function () { return []; }), RP = fac.map(function () { return []; });
+    rows.forEach(function (r, o) { [["service", r.service_hours, "Service duties of "], ["outreach", r.outreach_hours, "Outreach duties of "]].forEach(function (d) { if (!(d[1] > 0)) return; roles.push({ id: "R" + (roles.length + 1), name: d[2] + r.faculty_id, cat: d[0], wh: d[1], heavy: false, owner: o }); }); });
+    roles.forEach(function (ro, k) { fac.forEach(function (f, o) { RE[o][k] = o === ro.owner ? 1 : 0; RP[o][k] = 1; }); });
+    var pools = { ug: 0, pg: 0, mt: 0 }, plan = { x: S.map(function () { return -1; }), roles: roles.map(function (ro) { return ro.owner; }), ug: [], pg: [], mt: [] };
+    rows.forEach(function (r) { pools.ug += Math.round(r.ug_project_groups || 0); pools.pg += Math.round(r.pg_dissertations || 0); pools.mt += Math.round(r.mentoring_batches || 0); });
+    var nPhd = fac.filter(function (f) { return f.phd; }).length, nMt = fac.filter(function (f) { return !f.hod; }).length;
+    if (pools.pg > 0 && nPhd === 0) { notes.push("Postgraduate dissertations were left out: no faculty member is marked as holding a PhD."); pools.pg = 0; }
+    R.max_ugproj = Math.max(R.max_ugproj, Math.ceil(pools.ug / n) + 1); R.max_pgdiss = Math.max(R.max_pgdiss, nPhd ? Math.ceil(pools.pg / nPhd) + 1 : 0); R.max_mentor = Math.max(R.max_mentor, Math.ceil(pools.mt / Math.max(1, nMt)) + 1);
+    rows.forEach(function (r, o) { plan.ug.push(Math.min(R.max_ugproj, Math.round(r.ug_project_groups || 0))); plan.pg.push(fac[o].phd ? Math.min(R.max_pgdiss, Math.round(r.pg_dissertations || 0)) : 0); plan.mt.push(fac[o].hod ? 0 : Math.min(R.max_mentor, Math.round(r.mentoring_batches || 0))); });
+    return { inst: { rules: R, faculty: fac, sections: S, roles: roles, pools: pools, A: A, E: E, P: P, CP: CP, RE: RE, RP: RP, classes: tt.classes }, plan: plan, notes: notes };
+  }
+  function run(iters) {
+    var t0 = Date.now(), b = buildInstance(X.rows, C.courses), nLec = b.inst.sections.filter(function (s) { return s.kind === "L"; }).length;
+    var opts = { skipMinLecture: nLec < b.inst.faculty.length, iters: iters || 60000, seed: 2026 }; C.opts = opts;
+    var r = root.FWDS.optimise(b.inst, b.plan, opts);
+    C.inst = b.inst; C.plan = r.plan; C.ev = root.FWDS.evaluate(b.inst, r.plan, opts); C.notes = b.notes; C.ms = Date.now() - t0; C.cls = 0; C.fac = 0;
+  }
+
+  /* ---------- screen: college planner ---------- */
+  function grid(cellFn) {
+    var h = '<div class="scroll"><table class="ctt"><thead><tr><th>Time</th>' + DAYS.map(function (d) { return "<th>" + d + "</th>"; }).join("") + "</tr></thead><tbody>";
+    for (var s = 0; s < 7; s++) { h += "<tr><td>" + SLOTS[s] + "</td>"; for (var d = 0; d < 5; d++) h += "<td>" + (cellFn(d, s) || "") + "</td>"; h += "</tr>"; }
+    return h + "</tbody></table></div>";
+  }
+  function planCsv() {
+    var I = C.inst, L = ["faculty_id,name,rank,item,course,class,batch,hours,slots"];
+    I.sections.forEach(function (s, j) { var f = I.faculty[C.plan.x[j]]; L.push([f.fid, '"' + (f.name || "") + '"', f.rank, { L: "lecture", T: "tutorial", P: "practical" }[s.kind], s.course, s.clsName, s.batch, s.hours, '"' + s.slots.map(function (q) { return DAYS[q[0]] + " " + SLOTS[q[1]]; }).join("; ") + '"'].join(",")); });
+    C.ev.rows.forEach(function (r) { var f = I.faculty[r.i]; L.push([f.fid, '"' + (f.name || "") + '"', f.rank, "total", "relative load " + f3(r.rho), "", "", f1(r.total), ""].join(",")); });
+    return L.join("\n");
+  }
+  function vPlanner() {
+    var name = X.college ? esc(X.college) : "your college", h = "";
+    h += '<div class="card"><h3>Timetable and allocation for ' + name + '</h3><p class="sub">This screen takes the faculty table of the <i>My college data</i> screen and a course table, builds the class timetable of every division (five days, seven hours a day) and allocates lectures, tutorials and laboratory batches to the faculty with the live optimiser. The objective and the rules are those of the <i>Optimiser</i> screen: preference and expertise against imbalance of relative load, with no timetable clash. Everything runs in this browser.</p>' +
+      '<p class="sub">Faculty table: ' + (X.rows ? "<b>" + X.rows.length + " faculty members</b> loaded" + (X.src ? " (" + esc(X.src) + ")" : "") + ". The planner uses rank, PhD, areas, head of department, preferred courses, unavailable day, supervision counts and service and outreach hours; the teaching hours of the table are not used, because they are what the planner decides." : "not loaded yet. Open <i>My college data</i> and load your faculty table or the example rows.") + "</p>" +
+      '<div class="bar"><button data-c="ctemplate">Download the course template (CSV)</button><button data-c="cexample">Load the example courses</button><label class="f">Open a course CSV file <input type="file" id="c_file" accept=".csv,.txt,.tsv"></label></div>' +
+      '<p class="sub" style="margin-top:10px">Course columns: ' + CCOLS.map(function (c) { return "<code>" + c + "</code>"; }).join(", ") + ". The area of a course is matched with the primary and secondary area of each faculty member.</p>" +
+      '<div class="bar"><button data-c="run"' + (X.rows && C.courses ? "" : " disabled") + ">Build the timetable and allocate</button>" + (C.courses ? '<span class="sub">' + C.courses.length + " courses loaded" + (C.src ? " (" + esc(C.src) + ")" : "") + ".</span>" : "") + (C.msg ? '<span class="sub">' + esc(C.msg) + "</span>" : "") + "</div></div>";
+    if (!C.inst) return h;
+    var I = C.inst, e = C.ev, R = I.rules, H = 0; I.sections.forEach(function (s) { H += s.hours; });
+    var nL = I.sections.filter(function (s) { return s.kind === "L"; }).length, nT = I.sections.filter(function (s) { return s.kind === "T"; }).length, nP = I.sections.length - nL - nT;
+    h += '<div class="card"><h3>Plan for ' + I.faculty.length + " faculty members and " + I.sections.length + ' sections</h3><p class="sub">' + nL + " lecture, " + nT + " tutorial and " + nP + " laboratory sections in " + I.classes.length + " classes; " + H + " contact hours a week. Proportional target of relative load " + f3(e.target) + ". Solved in " + (C.ms / 1000).toFixed(1) + " s.</p>" +
+      (function () { var g = root.FWDSX.ledger(X.rows, R), tot = 0; e.rows.forEach(function (r) { tot += r.total; }); return '<p class="sub">For comparison, the faculty table as given (current allocation): Jain index ' + f4(g.fair.jain) + ", range " + f3(g.fair.range) + ", " + (g.over + g.under) + " persons outside the band, total load " + f1(g.total) + " hours a week. This plan: total load " + f1(tot) + " hours a week. The two are comparable when the totals are close.</p>"; })() +
+      '<div class="kpis" style="grid-template-columns:repeat(7,minmax(104px,1fr));margin-bottom:12px">' + [["Jain fairness index", f4(e.fair.jain)], ["Range of relative load", f3(e.fair.range)], ["Lowest and highest", f3(e.fair.min) + " / " + f3(e.fair.max)], ["Outside the band", e.over + e.under], ["Expertise match", pct(e.expertise)], ["Preference satisfaction", pct(e.pref)], ["Rule violations", e.audit.total]].map(function (k) { return '<div class="kpi"><span>' + k[0] + "</span><b>" + k[1] + "</b></div>"; }).join("") + "</div>" +
+      (e.audit.total ? '<p class="msg">Rules still violated: ' + Object.keys(e.audit).filter(function (k) { return k !== "total" && e.audit[k]; }).map(function (k) { return k.replace(/_/g, " ") + " " + e.audit[k]; }).join(", ") + ". Press <i>Search again</i>, or add faculty for the areas that are short.</p>" : "") +
+      (C.notes.length ? '<p class="msg">' + C.notes.map(esc).join("<br>") + "</p>" : "") +
+      '<div class="bar"><button data-c="again">Search again (longer)</button><button data-c="csv">Download the plan (CSV)</button></div>' +
+      '<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Faculty</th><th>Rank</th><th>Courses (lectures)</th><th class="n">Contact h</th><th class="n">Teaching</th><th class="n">Supervision</th><th class="n">Service</th><th class="n">Outreach</th><th class="n">Total</th><th class="n">Norm</th><th class="n">Relative load</th><th>Band</th></tr></thead><tbody>' +
+      e.rows.map(function (r) { var f = I.faculty[r.i], cs = {}; I.sections.forEach(function (s, j) { if (C.plan.x[j] === r.i && s.kind === "L") cs[s.course + " (" + s.clsName + ")"] = 1; });
+        var band = r.rho > R.rho_max + 1e-9 ? '<span class="pill bad">above</span>' : r.rho < R.rho_min - 1e-9 ? '<span class="pill warn">below</span>' : '<span class="pill ok">within</span>';
+        return "<tr><td>" + esc(f.fid) + (f.name ? ' <span class="sub">' + esc(f.name) + "</span>" : "") + "</td><td>" + f.rank + "</td><td>" + (Object.keys(cs).map(esc).join(", ") || "laboratories only") + '</td><td class="n">' + r.contact + '</td><td class="n">' + f1(r.teaching) + '</td><td class="n">' + f1(r.supervision) + '</td><td class="n">' + f1(r.service) + '</td><td class="n">' + f1(r.outreach) + '</td><td class="n">' + f1(r.total) + '</td><td class="n">' + r.cap + '</td><td class="n"><b>' + f3(r.rho) + "</b></td><td>" + band + "</td></tr>"; }).join("") + "</tbody></table></div></div>";
+    var who = function (j) { return esc(I.faculty[C.plan.x[j]].fid); };
+    h += '<div class="grid2"><div class="card"><h3>Class timetable</h3><div class="bar"><label class="f">Class <select id="c_cls">' + I.classes.map(function (cl, k) { return '<option value="' + k + '"' + (k === C.cls ? " selected" : "") + ">" + esc(cl.name) + "</option>"; }).join("") + "</select></label></div>" +
+      grid(function (d, s) { var out = []; I.sections.forEach(function (x, j) { if (x.cls === C.cls && x.slots.some(function (q) { return q[0] === d && q[1] === s; })) out.push("<b>" + esc(x.course) + "</b>" + (x.kind === "T" ? " (T)" : x.kind === "P" ? " " + x.batch : "") + ' <span class="sub">' + who(j) + "</span>"); }); return out.join("<br>"); }) + "</div>" +
+      '<div class="card"><h3>Timetable of a faculty member</h3><div class="bar"><label class="f">Faculty <select id="c_fac">' + I.faculty.map(function (f, k) { return '<option value="' + k + '"' + (k === C.fac ? " selected" : "") + ">" + esc(f.fid + (f.name ? " " + f.name : "")) + "</option>"; }).join("") + "</select></label></div>" +
+      grid(function (d, s) { var out = []; I.sections.forEach(function (x, j) { if (C.plan.x[j] === C.fac && x.slots.some(function (q) { return q[0] === d && q[1] === s; })) out.push("<b>" + esc(x.course) + "</b>" + (x.kind === "T" ? " (T)" : x.kind === "P" ? " " + x.batch : "") + ' <span class="sub">' + esc(x.clsName) + "</span>"); }); return out.join("<br>"); }) + "</div></div>" +
+      '<div class="card"><p class="sub" style="margin:0">The allocation is found by the live optimiser of the browser (simulated annealing, ' + "the same search as on the <i>Optimiser</i> screen). It is a good plan, not a proven optimum; for the plan of record the Python engine solves the same instance as an integer programme. T: tutorial. B1, B2, B3: laboratory batches.</p></div>";
+    return h;
+  }
+
+  /* ---------- resume reader ---------- */
+  function inflate(bytes) { return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer(); }
+  function docxText(buf) {
+    var u = new Uint8Array(buf), dv = new DataView(buf), eo = -1, i;
+    for (i = u.length - 22; i >= 0 && i > u.length - 70000; i--) if (dv.getUint32(i, true) === 0x06054b50) { eo = i; break; }
+    if (eo < 0) return Promise.reject(new Error("not a Word file"));
+    var cnt = dv.getUint16(eo + 10, true), p = dv.getUint32(eo + 16, true), job = null;
+    for (i = 0; i < cnt; i++) {
+      var nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), lo = dv.getUint32(p + 42, true);
+      var nm = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl));
+      if (nm === "word/document.xml") { var ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), data = u.subarray(ds, ds + csize); job = method === 0 ? Promise.resolve(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)) : inflate(data); break; }
+      p += 46 + nl + el + cl;
+    }
+    if (!job) return Promise.reject(new Error("no text found in the Word file"));
+    return job.then(function (ab) { var xml = new TextDecoder().decode(ab); return xml.replace(/<\/w:p>/g, "\n").replace(/<w:tab\/>/g, " ").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'"); });
+  }
+  var pdfLib = null;
+  function pdfText(buf) {
+    var base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+    pdfLib = pdfLib || new Promise(function (ok, bad) { var s = document.createElement("script"); s.src = base + "pdf.min.js"; s.onload = function () { root.pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js"; ok(root.pdfjsLib); }; s.onerror = function () { pdfLib = null; bad(new Error("the PDF reader could not be loaded (an internet connection is needed for PDF files; Word and text files work without one)")); }; document.head.appendChild(s); });
+    return pdfLib.then(function (lib) { return lib.getDocument({ data: buf }).promise; }).then(function (doc) {
+      var pages = []; for (var k = 1; k <= Math.min(doc.numPages, 12); k++) pages.push(doc.getPage(k).then(function (pg) { return pg.getTextContent(); }).then(function (tc) { var out = "", ly = null; tc.items.forEach(function (it) { var y = it.transform ? it.transform[5] : 0; if (ly !== null && Math.abs(y - ly) > 2) out += "\n"; out += it.str + " "; ly = y; }); return out; }));
+      return Promise.all(pages).then(function (a) { return a.join("\n"); });
+    });
+  }
+  function extract(text, fileName) {
+    var t = text.replace(/\u00a0/g, " "), low = t.toLowerCase(), lines = t.split("\n").map(function (l) { return l.trim(); }).filter(Boolean), m;
+    var name = ""; for (var i = 0; i < Math.min(lines.length, 12) && !name; i++) { var l = lines[i].replace(/^(name|resume|curriculum vitae|cv|bio-?data)\s*[:\-]?\s*/i, ""); if (/^(prof|dr|mr|mrs|ms|miss)\.?\s/i.test(l) || (/^[A-Za-z .'-]{5,45}$/.test(l) && l.split(/\s+/).length >= 2 && l.split(/\s+/).length <= 5 && !/resume|curriculum|vitae|profile|department|college|engineering|university|institute/i.test(l))) name = l; }
+    var email = (t.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/) || [""])[0];
+    var phd = /ph\.?\s?d\.?\b|doctor of philosophy/i.test(t) && !/(pursuing|registered for|appeared)[^.\n]{0,40}ph\.?\s?d/i.test(t);
+    var qual = phd ? "PhD" : /m\.?\s?tech|m\.?\s?e\.?\b|master of (technology|engineering)|m\.?\s?s\.?\b|m\.?\s?sc/i.test(t) ? "Master's degree" : /b\.?\s?tech|b\.?\s?e\.?\b|bachelor/i.test(t) ? "Bachelor's degree" : "not found";
+    var yrs = 0, re = /(\d{1,2})(?:\.\d)?\s*\+?\s*(?:years|yrs)/gi; while ((m = re.exec(t))) { var v = parseInt(m[1], 10); if (v > yrs && v <= 45) yrs = v; }
+    var rank = /associate\s+professor/i.test(t) ? "Associate Professor" : /assistant\s+professor|lecturer/i.test(t) ? "Assistant Professor" : /\bprofessor\b/i.test(t) ? "Professor" : "Assistant Professor";
+    var pubs = 0; if ((m = low.match(/(\d{1,3})\s*(?:research\s+)?(?:papers|publications|articles)/))) pubs = parseInt(m[1], 10);
+    var areaList = Object.assign({}, AREAS); (C.courses || []).forEach(function (c) { var a = c.area; if (a && !Object.keys(areaList).some(function (k) { return key(k) === key(a); })) areaList[a] = []; var k2 = Object.keys(areaList).filter(function (k) { return key(k) === key(a); })[0]; if (k2 && c.title) areaList[k2] = areaList[k2].concat([c.title.toLowerCase()]); });
+    var sc = Object.keys(areaList).map(function (a) { var n = 0; areaList[a].concat([a.toLowerCase()]).forEach(function (kw) { if (kw.length < 3) { if (new RegExp("\\b" + kw + "\\b").test(low)) n += 1; return; } var idx = -1; while ((idx = low.indexOf(kw, idx + 1)) >= 0) n++; }); return { a: a, n: n }; }).filter(function (x) { return x.n > 0; }).sort(function (x, y) { return y.n - x.n; });
+    return { file: fileName, name: name || fileName.replace(/\.[^.]+$/, ""), email: email, rank: rank, qual: qual, phd: phd, years: yrs, pubs: pubs, prim: sc[0] ? sc[0].a : "", sec: sc[1] ? sc[1].a : "", hits: sc.slice(0, 4).map(function (x) { return x.a + " " + x.n; }).join(", "), chars: t.length };
+  }
+  function readResume(file) {
+    var ext = file.name.toLowerCase().split(".").pop();
+    return file.arrayBuffer().then(function (buf) { return ext === "docx" ? docxText(buf) : ext === "pdf" ? pdfText(buf) : new TextDecoder().decode(buf); }).then(function (txt) { if (txt.replace(/\s/g, "").length < 40) throw new Error("no readable text (a scanned PDF cannot be read)"); return extract(txt, file.name); });
+  }
+  function addToTable() {
+    var rows = X.rows ? X.rows.slice() : [], have = {}; rows.forEach(function (r) { have[key(r.name)] = 1; });
+    var added = 0; C.res.forEach(function (p) { if (p.error || have[key(p.name)]) return; var id = "R" + String(rows.length + 1).padStart(2, "0");
+      rows.push({ faculty_id: id, name: p.name, rank: p.rank, rankGiven: p.rank, gender: "", phd: p.phd ? "yes" : "no", primary_area: p.prim, secondary_area: p.sec, hod: "", preferred_courses: "", unavailable_day: "", lecture_hours: 0, tutorial_hours: 0, practical_hours: 0, phd_scholars: 0, pg_dissertations: 0, ug_project_groups: 0, service_hours: 0, outreach_hours: 0, mentoring_batches: 0 }); added++; });
+    X.rows = rows; X.src = (X.src ? X.src + " + " : "") + "resumes"; X.msg = added + " faculty members added from resumes."; C.rmsg = added + " profiles were added to the faculty table of My college data. Add their duties there, or go to the College planner.";
+  }
+  function vResume() {
+    var h = '<div class="card"><h3>Resume reader</h3><p class="sub">Choose the resumes of faculty members (Word .docx, PDF or text files). The reader finds the name, the rank, the highest qualification, the years of experience and the subject areas by rules and keyword counts, and can add the profiles to the faculty table. The files are read in this browser and are not sent anywhere. It is a rule-based reader: check every line before use. Scanned PDF files without text cannot be read, and PDF files need an internet connection for the reading library.</p>' +
+      '<div class="bar"><label class="f">Open resumes <input type="file" id="r_files" accept=".docx,.pdf,.txt" multiple></label>' + (C.res.length ? '<button data-c="radd">Add these profiles to the faculty table</button><button data-c="rclear">Clear</button>' : "") + (C.rmsg ? '<span class="sub">' + esc(C.rmsg) + "</span>" : "") + "</div></div>";
+    if (!C.res.length) return h;
+    h += '<div class="card"><h3>' + C.res.length + ' files read</h3><div class="scroll"><table><thead><tr><th>File</th><th>Name found</th><th>Rank</th><th>Qualification</th><th class="n">Experience (years)</th><th class="n">Papers stated</th><th>Primary area</th><th>Secondary area</th><th>Keyword counts</th></tr></thead><tbody>' +
+      C.res.map(function (p) { return p.error ? "<tr><td>" + esc(p.file) + '</td><td colspan="8"><span class="pill bad">not read</span> ' + esc(p.error) + "</td></tr>" : "<tr><td>" + esc(p.file) + "</td><td>" + esc(p.name) + "</td><td>" + p.rank + "</td><td>" + p.qual + '</td><td class="n">' + (p.years || "not found") + '</td><td class="n">' + (p.pubs || "not found") + "</td><td>" + (esc(p.prim) || "not found") + "</td><td>" + (esc(p.sec) || "not found") + '</td><td><span class="sub">' + esc(p.hits) + "</span></td></tr>"; }).join("") + "</tbody></table></div>" +
+      '<p class="sub" style="margin-top:8px">Areas are matched against a built-in keyword list and against the areas and course titles of the course table, when one is loaded on the <i>College planner</i> screen.</p></div>';
+    return h;
+  }
+
+  function download(name, text) { var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/csv" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+  function loadCourses(text, src) { try { C.courses = parseCourses(text); C.src = src; C.msg = ""; C.inst = null; } catch (err) { C.msg = err.message; } rerender(); }
+  function go(iters) {
+    C.msg = "Working"; var st = document.getElementById("status"); if (st) st.textContent = "Optimising";
+    setTimeout(function () { try { run(iters); C.msg = ""; } catch (err) { C.inst = null; C.msg = err.message; } rerender(); }, 30);
+  }
+  function init(data, renderFn) {
+    D = data; rerender = renderFn; X = root.FWDSX.state;
+    var v = document.getElementById("views");
+    v.addEventListener("click", function (ev) {
+      var b = ev.target.closest("[data-c]"); if (!b) return; var k = b.dataset.c;
+      if (k === "ctemplate") download("course_table_template.csv", CCOLS.join(",") + "\n");
+      else if (k === "cexample") loadCourses(CEX, "example courses, invented");
+      else if (k === "run") go(60000); else if (k === "again") go(200000);
+      else if (k === "csv") download("college_plan.csv", planCsv());
+      else if (k === "radd") { addToTable(); rerender(); } else if (k === "rclear") { C.res = []; C.rmsg = ""; rerender(); }
+    });
+    v.addEventListener("change", function (ev) {
+      var t = ev.target;
+      if (t.id === "c_file" && t.files && t.files[0]) { var f = t.files[0], rd = new FileReader(); rd.onload = function () { loadCourses(String(rd.result), f.name); }; rd.readAsText(f); }
+      else if (t.id === "c_cls") { C.cls = +t.value; rerender(); } else if (t.id === "c_fac") { C.fac = +t.value; rerender(); }
+      else if (t.id === "r_files" && t.files && t.files.length) { var fs = Array.prototype.slice.call(t.files, 0, 40); C.rmsg = "Reading " + fs.length + " files";
+        Promise.all(fs.map(function (fl) { return readResume(fl).catch(function (err) { return { file: fl.name, error: err.message }; }); })).then(function (out) { C.res = out; C.rmsg = ""; rerender(); }); }
+    });
+  }
+  root.FWDSC = { init: init, vPlanner: vPlanner, vResume: vResume, parseCourses: parseCourses, buildInstance: buildInstance, extract: extract, state: C };
 })(typeof self !== "undefined" ? self : this);
 
 </script>
@@ -511,7 +775,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
   var VIEWS = [["overview", "Overview", "Summary"], ["data", "Data and rules", "Stage 1"], ["analytics", "Workload analytics", "Stage 2"],
     ["forecast", "Enrolment forecast", "Stage 2"], ["optimiser", "Optimiser", "Stage 3"], ["allocation", "Allocation and timetable", "Stage 4"],
     ["scenarios", "What-if scenarios", "Stage 4"], ["equity", "Equity report", "Stage 4"], ["log", "Change log and export", "Stage 4"],
-    ["college", "My college data", "Your data"], ["advisor", "Trained advisor", "Stage 2"]];
+    ["college", "My college data", "Your data"], ["resume", "Resume reader", "Your data"], ["planner", "College planner", "Your data"], ["advisor", "Trained advisor", "Stage 2"]];
   var PLAN_NAMES = { manual: "Manual practice (baseline)", proposed: "Optimised plan (integer programme)", pref_only: "Preference-only model",
     balance_only: "Balance-only model", teaching_only: "Teaching-only model", live: "Live re-optimised plan", edited: "Edited plan" };
   var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"], SLOTS = ["9:15", "10:15", "11:15", "12:15", "14:00", "15:00", "16:00"];
@@ -745,7 +1009,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
     $("scn").innerHTML = Object.keys(D.scenarios).map(function (k) { return '<option value="' + k + '"' + (k === S.scn ? " selected" : "") + ">" + k + " " + esc(D.scenarios[k].name) + "</option>"; }).join("");
     $("status").textContent = e.audit.total === 0 && e.over + e.under === 0 ? "All rules met" : e.audit.total + " rule violations, " + (e.over + e.under) + " outside band";
     $("status").className = "pill " + (e.audit.total === 0 && e.over + e.under === 0 ? "ok" : "bad");
-    var html = { overview: vOverview, data: vData, analytics: vAnalytics, forecast: vForecast, optimiser: vOptimiser, allocation: vAllocation, scenarios: vScenarios, equity: vEquity, log: vLog, college: FWDSX.vCollege, advisor: FWDSX.vAdvisor }[v](e);
+    var html = { overview: vOverview, data: vData, analytics: vAnalytics, forecast: vForecast, optimiser: vOptimiser, allocation: vAllocation, scenarios: vScenarios, equity: vEquity, log: vLog, college: FWDSX.vCollege, advisor: FWDSX.vAdvisor, planner: FWDSC.vPlanner, resume: FWDSC.vResume }[v](e);
     $("views").innerHTML = '<section class="view on" id="view-' + v + '">' + html + "</section>";
     if (v === "log") $("csvout").value = planCsv();
   }
@@ -803,7 +1067,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
       S.plan = FWDS.clonePlan(D.plans.proposed);
       if (saved && saved.plan && saved.scn && D.scenarios[saved.scn]) { ["scn", "planKey", "plan", "opts", "inactive", "log", "sel", "rules"].forEach(function (k) { if (saved[k] !== undefined) S[k] = saved[k]; }); }
       var v = location.hash.replace("#", ""); if (VIEWS.some(function (x) { return x[0] === v; })) S.view = v;
-      bind(); FWDSX.init(D, function () { return inst().rules; }, render); render();
+      bind(); FWDSX.init(D, function () { return inst().rules; }, render); FWDSC.init(D, render); render();
     }).catch(function (err) { $("views").innerHTML = '<div class="card" style="margin-top:16px"><h3>The data file could not be loaded</h3><p class="sub">' + esc(err.message) + ". Reload the page to try again.</p></div>"; });
   }
   start({});
