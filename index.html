@@ -152,14 +152,15 @@ table.ctt{table-layout:fixed;width:100%;min-width:520px}table.ctt th,table.ctt t
     var act = activeMask(inst, opts);
     var v = { unassigned: 0, unqualified: 0, clashes: 0, tut_link: 0, preps: 0, day_hours: 0, role_elig: 0, role_count: 0,
       heavy_roles: 0, pools: 0, no_lecture: 0, inactive: 0 };
-    var occ = new Array(n * 35).fill(0), dayh = new Array(n * 5).fill(0), nl = new Array(n).fill(0), preps = [];
+    var nd = inst.nd || 5, ns = inst.ns || 7, W = nd * ns;
+    var occ = new Array(n * W).fill(0), dayh = new Array(n * nd).fill(0), nl = new Array(n).fill(0), preps = [];
     for (i = 0; i < n; i++) preps.push({});
     for (j = 0; j < J; j++) {
       i = plan.x[j]; var s = inst.sections[j];
       if (i < 0) { v.unassigned++; continue; }
       if (!act[i]) v.inactive++;
       if (!inst.A[i][j]) v.unqualified++;
-      for (q = 0; q < s.slots.length; q++) { occ[i * 35 + s.slots[q][0] * 7 + s.slots[q][1]]++; dayh[i * 5 + s.slots[q][0]]++; }
+      for (q = 0; q < s.slots.length; q++) { occ[i * W + s.slots[q][0] * ns + s.slots[q][1]]++; dayh[i * nd + s.slots[q][0]]++; }
       if (s.kind === "L") { preps[i][s.course] = 1; nl[i]++; }
       if (s.kind === "T" && s.link >= 0 && plan.x[s.link] !== i) v.tut_link++;
     }
@@ -521,8 +522,13 @@ table.ctt{table-layout:fixed;width:100%;min-width:520px}table.ctt th,table.ctt t
 (function (root) {
   "use strict";
   var D = null, rerender = null, X = null;
-  var C = { courses: null, src: "", msg: "", inst: null, plan: null, ev: null, cls: 0, fac: 0, notes: [], ms: 0, res: [], rmsg: "" };
-  var DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"], SLOTS = ["9:15", "10:15", "11:15", "12:15", "14:00", "15:00", "16:00"];
+  var C = { courses: null, src: "", msg: "", inst: null, plan: null, ev: null, cls: 0, fac: 0, notes: [], ms: 0, res: [], rmsg: "", pat: 0 };
+  var PATS = [
+    { name: "Monday to Friday, seven periods (9:15 to 17:00, lunch after the fourth period)", days: ["Mon", "Tue", "Wed", "Thu", "Fri"], slots: ["9:15", "10:15", "11:15", "12:15", "14:00", "15:00", "16:00"], am: 4 },
+    { name: "Monday to Saturday, six periods (9:00 to 16:00, breaks at 11:00 and 13:15)", days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], slots: ["9:00", "10:00", "11:15", "12:15", "14:00", "15:00"], am: 4 }];
+  var DAYS, SLOTS, ND, NS, AM;
+  function setPat(k) { var p = PATS[k] || PATS[0]; C.pat = PATS[k] ? k : 0; DAYS = p.days; SLOTS = p.slots; ND = DAYS.length; NS = SLOTS.length; AM = p.am; }
+  setPat(0);
   var CCOLS = ["course_code", "title", "semester", "area", "lecture_hours", "tutorial_hours", "practical_hours", "divisions", "batches_per_division", "students_per_division", "postgraduate"];
   var CEX = [CCOLS.join(","),
     "C301,Discrete Mathematics,III,Theory,3,1,0,2,3,66,no", "C302,Data Structures,III,Software,3,0,2,2,3,66,no", "C303,Digital Systems,III,Systems,3,0,2,2,3,66,no",
@@ -566,21 +572,21 @@ table.ctt{table-layout:fixed;width:100%;min-width:520px}table.ctt th,table.ctt t
     return rows;
   }
 
-  /* ---------- class timetable: 5 days by 7 slots for every division ---------- */
+  /* ---------- class timetable: one grid of days by periods for every division ---------- */
   function buildSections(courses, R, notes) {
     var classes = [], byKey = {}, sections = [];
     courses.forEach(function (c) { for (var d = 0; d < c.div; d++) { var k = c.sem + "|" + d; if (!byKey[k]) { byKey[k] = { sem: c.sem, d: d, name: c.sem + (c.div > 1 || d > 0 ? " " + String.fromCharCode(65 + d) : ""), courses: [] }; classes.push(byKey[k]); } byKey[k].courses.push(c); } });
     classes.forEach(function (cl, ci) {
-      var grid = []; for (var d = 0; d < 5; d++) grid.push([0, 0, 0, 0, 0, 0, 0]);
+      var grid = []; for (var d = 0; d < ND; d++) grid.push(new Array(NS).fill(0));
       var labs = cl.courses.filter(function (c) { return c.P > 0; }), B = 0, len = 0;
       labs.forEach(function (c) { B = Math.max(B, c.bat); len = Math.max(len, c.P); });
-      var nb = labs.length ? Math.max(labs.length, B) : 0, starts = len <= 2 ? [4, 0, 2, 5, 1] : len === 3 ? [4, 0, 1] : [0];
+      var nb = labs.length ? Math.max(labs.length, B) : 0, starts = len <= 2 ? [AM, 0, 2, AM + 1, 1] : len === 3 ? [AM, 0, 1] : [0];
       for (var r = 0; r < nb; r++) {
         var placed = null;
-        for (var a = 0; a < starts.length && !placed; a++) for (var dd = 0; dd < 5 && !placed; dd++) {
-          var day = (dd + ci + r) % 5, s0 = starts[a], ok = s0 + len <= 7 && !(s0 < 4 && s0 + len > 4);
+        for (var a = 0; a < starts.length && !placed; a++) for (var dd = 0; dd < ND && !placed; dd++) {
+          var day = (dd + ci + r) % ND, s0 = starts[a], ok = s0 + len <= NS && !(s0 < AM && s0 + len > AM);
           for (var q = 0; ok && q < len; q++) if (grid[day][s0 + q]) ok = false;
-          if (ok && grid[day].slice(4).some(function (x) { return x === 2; }) && s0 >= 4) ok = false;
+          if (ok && grid[day].slice(AM).some(function (x) { return x === 2; }) && s0 >= AM) ok = false;
           if (ok) placed = [day, s0];
         }
         if (!placed) throw new Error("The timetable of class " + cl.name + " has no room for a laboratory block. Reduce the hours or the number of laboratory courses.");
@@ -588,10 +594,10 @@ table.ctt{table-layout:fixed;width:100%;min-width:520px}table.ctt th,table.ctt t
         for (var b = 0; b < B; b++) { var lc = labs[(b + r) % nb]; if (!lc || b >= lc.bat) continue;
           sections.push({ sid: "S" + (sections.length + 1), course: lc.code, title: lc.title, area: lc.area, kind: "P", cls: ci, clsName: cl.name, div: cl.name, batch: "B" + (b + 1), hours: lc.P, wl: lc.P * R.w_practical, slots: slots.slice(0, lc.P), link: -1, pg: lc.pg, students: Math.round(lc.students / lc.bat) }); }
       }
-      function free(day) { for (var o = 0; o < 7; o++) { var s = (o + ci) % 7; if (!grid[day][s]) return s; } return -1; }
+      function free(day) { for (var o = 0; o < NS; o++) { var s = (o + ci) % NS; if (!grid[day][s]) return s; } return -1; }
       function take(n, off, what) {
-        var out = [], tries = 0, day = off % 5, used = {};
-        while (out.length < n && tries < 40) { tries++; var s = free(day); if (s >= 0 && (!used[day] || tries > 10)) { grid[day][s] = 1; out.push([day, s]); used[day] = 1; } day = (day + 1) % 5; }
+        var out = [], tries = 0, day = off % ND, used = {};
+        while (out.length < n && tries < 60) { tries++; var s = free(day); if (s >= 0 && (!used[day] || tries > 10)) { grid[day][s] = 1; out.push([day, s]); used[day] = 1; } day = (day + 1) % ND; }
         if (out.length < n) throw new Error("The timetable of class " + cl.name + " is full: no free slot for " + what + ".");
         return out;
       }
@@ -610,7 +616,7 @@ table.ctt{table-layout:fixed;width:100%;min-width:520px}table.ctt th,table.ctt t
     var tt = buildSections(courses, R, notes), S = tt.sections, J = S.length, ord = [1.0, 0.85, 0.70, 0.55, 0.40];
     var fac = rows.map(function (r) { var g = String(r.gender || "").trim().toUpperCase().charAt(0);
       return { fid: r.faculty_id, name: r.name, rank: r.rank, gender: g === "F" ? "F" : "M", genderGiven: g === "F" || g === "M", phd: yes(r.phd), cap: R.cap[r.rank] || 16, scholars: r.phd_scholars || 0, hod: yes(r.hod),
-        prim: key(r.primary_area), sec: key(r.secondary_area), pref: String(r.preferred_courses || "").split(/[|\/ ]+/).map(key).filter(Boolean), off: DAYS.map(key).indexOf(key(r.unavailable_day).slice(0, 3)) }; });
+        prim: key(r.primary_area), sec: key(r.secondary_area), pref: String(r.preferred_courses || "").split(/[|\/ ]+/).map(key).filter(Boolean), off: (function (o) { return o < ND ? o : -1; })(["mon", "tue", "wed", "thu", "fri", "sat"].indexOf(String(r.unavailable_day || "").trim().toLowerCase().slice(0, 3))) }; });
     var E = [], A = [], P = [], CP = [], i, j, areaHas = {};
     S.forEach(function (s) { var a = key(s.area); if (areaHas[a] === undefined) areaHas[a] = fac.some(function (f) { return (f.prim === a || f.sec === a) && (!s.pg || f.phd); }); });
     Object.keys(areaHas).forEach(function (a) { if (!areaHas[a]) notes.push("No faculty member lists the area \u201c" + a + "\u201d (with a PhD where the course is postgraduate); its courses were opened to all eligible faculty."); });
@@ -630,7 +636,7 @@ table.ctt{table-layout:fixed;width:100%;min-width:520px}table.ctt th,table.ctt t
     if (pools.pg > 0 && nPhd === 0) { notes.push("Postgraduate dissertations were left out: no faculty member is marked as holding a PhD."); pools.pg = 0; }
     R.max_ugproj = Math.max(R.max_ugproj, Math.ceil(pools.ug / n) + 1); R.max_pgdiss = Math.max(R.max_pgdiss, nPhd ? Math.ceil(pools.pg / nPhd) + 1 : 0); R.max_mentor = Math.max(R.max_mentor, Math.ceil(pools.mt / Math.max(1, nMt)) + 1);
     rows.forEach(function (r, o) { plan.ug.push(Math.min(R.max_ugproj, Math.round(r.ug_project_groups || 0))); plan.pg.push(fac[o].phd ? Math.min(R.max_pgdiss, Math.round(r.pg_dissertations || 0)) : 0); plan.mt.push(fac[o].hod ? 0 : Math.min(R.max_mentor, Math.round(r.mentoring_batches || 0))); });
-    return { inst: { rules: R, faculty: fac, sections: S, roles: roles, pools: pools, A: A, E: E, P: P, CP: CP, RE: RE, RP: RP, classes: tt.classes }, plan: plan, notes: notes };
+    return { inst: { rules: R, faculty: fac, sections: S, roles: roles, pools: pools, A: A, E: E, P: P, CP: CP, RE: RE, RP: RP, classes: tt.classes, nd: ND, ns: NS }, plan: plan, notes: notes };
   }
   function run(iters) {
     var t0 = Date.now(), b = buildInstance(X.rows, C.courses), nLec = b.inst.sections.filter(function (s) { return s.kind === "L"; }).length;
@@ -642,7 +648,7 @@ table.ctt{table-layout:fixed;width:100%;min-width:520px}table.ctt th,table.ctt t
   /* ---------- screen: college planner ---------- */
   function grid(cellFn) {
     var h = '<div class="scroll"><table class="ctt"><thead><tr><th>Time</th>' + DAYS.map(function (d) { return "<th>" + d + "</th>"; }).join("") + "</tr></thead><tbody>";
-    for (var s = 0; s < 7; s++) { h += "<tr><td>" + SLOTS[s] + "</td>"; for (var d = 0; d < 5; d++) h += "<td>" + (cellFn(d, s) || "") + "</td>"; h += "</tr>"; }
+    for (var s = 0; s < NS; s++) { h += "<tr><td>" + SLOTS[s] + "</td>"; for (var d = 0; d < ND; d++) h += "<td>" + (cellFn(d, s) || "") + "</td>"; h += "</tr>"; }
     return h + "</tbody></table></div>";
   }
   function planCsv() {
@@ -653,10 +659,11 @@ table.ctt{table-layout:fixed;width:100%;min-width:520px}table.ctt th,table.ctt t
   }
   function vPlanner() {
     var name = X.college ? esc(X.college) : "your college", h = "";
-    h += '<div class="card"><h3>Timetable and allocation for ' + name + '</h3><p class="sub">This screen takes the faculty table of the <i>My college data</i> screen and a course table, builds the class timetable of every division (five days, seven hours a day) and allocates lectures, tutorials and laboratory batches to the faculty with the live optimiser. The objective and the rules are those of the <i>Optimiser</i> screen: preference and expertise against imbalance of relative load, with no timetable clash. Everything runs in this browser.</p>' +
+    h += '<div class="card"><h3>Timetable and allocation for ' + name + '</h3><p class="sub">This screen takes the faculty table of the <i>My college data</i> screen and a course table, builds the class timetable of every division on the working week chosen below and allocates lectures, tutorials and laboratory batches to the faculty with the live optimiser. The objective and the rules are those of the <i>Optimiser</i> screen: preference and expertise against imbalance of relative load, with no timetable clash. Everything runs in this browser.</p>' +
       '<p class="sub">Faculty table: ' + (X.rows ? "<b>" + X.rows.length + " faculty members</b> loaded" + (X.src ? " (" + esc(X.src) + ")" : "") + ". The planner uses rank, PhD, areas, head of department, preferred courses, unavailable day, supervision counts and service and outreach hours; the teaching hours of the table are not used, because they are what the planner decides." : "not loaded yet. Open <i>My college data</i> and load your faculty table or the example rows.") + "</p>" +
       '<div class="bar"><button data-c="ctemplate">Download the course template (CSV)</button><button data-c="cexample">Load the example courses</button><label class="f">Open a course CSV file <input type="file" id="c_file" accept=".csv,.txt,.tsv"></label></div>' +
       '<p class="sub" style="margin-top:10px">Course columns: ' + CCOLS.map(function (c) { return "<code>" + c + "</code>"; }).join(", ") + ". The area of a course is matched with the primary and secondary area of each faculty member.</p>" +
+      '<div class="bar" style="margin-bottom:8px"><label class="f">Working week and periods <select id="c_pat">' + PATS.map(function (p, k) { return '<option value="' + k + '"' + (k === C.pat ? " selected" : "") + ">" + p.name + "</option>"; }).join("") + "</select></label></div>" +
       '<div class="bar"><button data-c="run"' + (X.rows && C.courses ? "" : " disabled") + ">Build the timetable and allocate</button>" + (C.courses ? '<span class="sub">' + C.courses.length + " courses loaded" + (C.src ? " (" + esc(C.src) + ")" : "") + ".</span>" : "") + (C.msg ? '<span class="sub">' + esc(C.msg) + "</span>" : "") + "</div></div>";
     if (!C.inst) return h;
     var I = C.inst, e = C.ev, R = I.rules, H = 0; I.sections.forEach(function (s) { H += s.hours; });
@@ -758,12 +765,13 @@ table.ctt{table-layout:fixed;width:100%;min-width:520px}table.ctt th,table.ctt t
     v.addEventListener("change", function (ev) {
       var t = ev.target;
       if (t.id === "c_file" && t.files && t.files[0]) { var f = t.files[0], rd = new FileReader(); rd.onload = function () { loadCourses(String(rd.result), f.name); }; rd.readAsText(f); }
+      else if (t.id === "c_pat") { setPat(+t.value); C.inst = null; C.plan = null; C.ev = null; C.msg = "Working week changed: build the timetable again."; rerender(); }
       else if (t.id === "c_cls") { C.cls = +t.value; rerender(); } else if (t.id === "c_fac") { C.fac = +t.value; rerender(); }
       else if (t.id === "r_files" && t.files && t.files.length) { var fs = Array.prototype.slice.call(t.files, 0, 40); C.rmsg = "Reading " + fs.length + " files";
         Promise.all(fs.map(function (fl) { return readResume(fl).catch(function (err) { return { file: fl.name, error: err.message }; }); })).then(function (out) { C.res = out; C.rmsg = ""; rerender(); }); }
     });
   }
-  root.FWDSC = { init: init, vPlanner: vPlanner, vResume: vResume, parseCourses: parseCourses, buildInstance: buildInstance, extract: extract, state: C };
+  root.FWDSC = { setPat: setPat, init: init, vPlanner: vPlanner, vResume: vResume, parseCourses: parseCourses, buildInstance: buildInstance, extract: extract, state: C };
 })(typeof self !== "undefined" ? self : this);
 
 </script>
